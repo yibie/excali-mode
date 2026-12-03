@@ -686,5 +686,15 @@ MODIFIERS, such as (shift), are added to the press event."
                              (excali--make-element "diamond" 0 0)))
                  :null)))))
 
+(ert-deftest excali-test-mode-lets-cursor-line-overflow ()
+  "The view may be taller than its window without redisplay looping.
+The whole view is one buffer position, so when the window shrinks
+below the surfaces (a multi-line echo area, say) no window start
+shows the cursor line in full.  Redisplay would retry forever, and
+the resize that fixes the surfaces waits on a timer that never runs."
+  (with-temp-buffer
+    (excali-mode)
+    (should-not make-cursor-line-fully-visible)))
+
 (provide 'excali-test)
 ;;; excali-test.el ends here
