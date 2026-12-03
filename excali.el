@@ -241,6 +241,11 @@ or deselect."
               ;; scene; see `excali-mouse-move'.
               track-mouse t
               truncate-lines t
+              ;; The whole view sits at one buffer position.  When the
+              ;; window shrinks below it, no window start shows that
+              ;; line in full, and redisplay would retry forever before
+              ;; `excali--window-size-change' gets to resize the view.
+              make-cursor-line-fully-visible nil
               line-spacing nil
               mode-line-process '(:eval (format " %s %s %d%%" excali--backend
                                                 excali--tool
