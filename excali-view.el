@@ -778,6 +778,10 @@ WINDOW defaults to the window of the current view, else the selected one."
                   (list (cons excali--canvas (cons 0 0)))))
           ;; Canvas pixel buffers exist only once the images are displayed.
           (redisplay t))
+        ;; Pointer positions assume the view's left edge at the window's.
+        ;; While a shrunk window still shows the wider surfaces,
+        ;; auto-hscroll scrolls it to keep point in view; undo that.
+        (set-window-hscroll window 0)
         (if (eq excali--backend 'layer)
             (excali--sync-layer window width height)
           (excali--hide-layer))

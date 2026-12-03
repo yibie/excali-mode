@@ -222,5 +222,15 @@ The tiles backend is used; both views are synced."
      (should (> (excali--get card 'width) 80))
      (should (> (excali--get card 'height) 60)))))
 
+(ert-deftest excali-view-test-sync-undoes-horizontal-scroll ()
+  "Syncing a view scrolls its window back to the left edge.
+While a shrunk window still shows the wider surfaces, auto-hscroll
+scrolls it to keep point in view.  Left scrolled, the window reports
+every pointer position short by that amount."
+  (excali-view-test--two-windows w1 _w2 _rect
+    (set-window-hscroll w1 5)
+    (excali--sync-canvas w1)
+    (should (= (window-hscroll w1) 0))))
+
 (provide 'excali-view-test)
 ;;; excali-view-test.el ends here
