@@ -431,6 +431,50 @@ supported Org links are clickable in reading state. Local inline images and
 static PDF/image/video/audio cards are supported. LaTeX rendering, web embeds,
 media playback and PDF page navigation are intentionally not provided.
 
+** Optional reference cards
+
+A board can show references from another package without adopting its
+graph. Drawing or deleting an arrow only changes the board. Ordinary
+drawings, Org cards, independent notes and media keep their own behavior.
+A drawing cannot enable a provider or choose a source directory.
+
+With md-mode and a local =md-block-directory= configured, choose *Send to
+board* with =M-x md-act= on a graph note or marked block. From Markdown,
+use =md-board-add-note= or =md-board-add-block=. Each action adds one
+independent card. Double-click it to visit its source. Save Markdown and
+the drawing separately. Reopen with =md-board-open= or attach manually
+with =md-board-mode=. Without md-mode, cards stay in place as unavailable
+references. These actions add no key bindings.
+
+A plain connection stays in the drawing. To write a Markdown relationship,
+select a single-headed arrow bound to two different Markdown cards. Use
+=M-x md-act= or Embark, choose *Create knowledge relation*, check direction
+and field name, then confirm the changes. *Reverse plain arrow* changes the
+drawing direction before linking. The knowledge actions need md-mode with
+=md-board-write-relation=. They change drafts, never save the notes.
+
+Use the same menu to rename, reverse or remove a relationship. Removing
+the field leaves a plain labeled arrow. *Detach arrow only* leaves the
+field intact. *Undo last relation edit* can restore both drafts and drawing
+before further edits. Regular drawing undo, delete, save and open never
+invoke a Markdown writer.
+
+- =excali-board-object-reference= creates a versioned reference. Provider,
+  workspace, scope and key identify the source; the drawing element ID
+  identifies one occurrence. =excali-board-insert-object= places one card.
+- =excali-board-set-provider= attaches callbacks to the current board.
+  Batch =:resolve= supplies plain preview lines, =:visit= opens a source,
+  and optional =:edit= overrides the double-click action. Detach with nil.
+- =excali-board-refresh-objects= updates previews without editing the
+  drawing. Cards store an =excaliObject= reference in =customData=.
+  Runtime previews are not bound text, history entries or serialized
+  snapshots. A rendered image can still contain the visible previews.
+- =excali-board-connection= reads a directed selection without provider
+  calls. =excali-board-update-connection= changes the label, direction
+  and opaque =customData.excaliRelation= token as one history step. The
+  token is inert. A provider must validate both endpoints and obtain
+  confirmation before writing anything outside the drawing.
+
 ** Board features at a glance
 
 - *Org cards*: reference existing headings or write independent Org notes;

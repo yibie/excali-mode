@@ -6,6 +6,7 @@
 (require 'excali)
 (require 'org)
 (require 'excali-board-note)
+(require 'excali-board-object)
 (require 'excali-flowchart)
 (require 'excali-board-reading)
 (require 'excali-board-media)
@@ -38,7 +39,8 @@
 
 (defun excali-board--blocks (card)
   "Return CARD's rich blocks with local images prepared for native rendering."
-  (or (excali-board-media-blocks card) (excali-board-reading-blocks card)))
+  (or (plist-get (excali-board--object-preview card) :blocks)
+      (excali-board-media-blocks card) (excali-board-reading-blocks card)))
 
 (defun excali-board--layout (card text)
   "Lay out a clipped fallback TEXT in CARD, never growing the card."
@@ -76,7 +78,8 @@
                    (excali--container-of element) element))
          (blocks (and card (excali-board--blocks card))))
     (if (not (and (vectorp blocks) (> (length blocks) 0))) native
-      (let* ((key (list native (excali--get card 'version) (aref native 15) blocks))
+      (let* ((title (plist-get (excali-board--object-preview card) :title))
+             (key (list native (excali--get card 'version) (aref native 15) blocks title))
              (cached (gethash element excali-board--native-cache)))
         (if (equal key (car cached)) (cdr cached)
           (let ((copy (copy-sequence native)))
@@ -86,7 +89,8 @@
                       (vconcat (aref native 24)
                                (vector "boardBlocks" blocks
                                        "boardTitle" (let ((file (alist-get 'file (excali-board--reference card))))
-                                                      (cond ((excali-board-media-data card)
+                                                      (cond (title title)
+                                                            ((excali-board-media-data card)
                                                              (upcase (alist-get 'type (excali-board-media-data card))))
                                                             ((stringp file) (file-name-nondirectory file))
                                                             (t "Board note")))
@@ -262,8 +266,9 @@ Geometry matches the native renderer, with a wider mouse hit target."
 
 (define-minor-mode excali-board-edit-mode
   "Edit a card in a fixed popup or ordinary Emacs window.
-C-c C-c closes without saving.  C-c C-e expands to an ordinary window.
-C-x C-s saves the Org source, or the board for an independent note.
+\\[excali-board-edit-finish] closes without saving.
+\\[excali-board-edit-expand] expands to an ordinary window.
+\\[excali-board-edit-save] saves the source or independent note.
 There is no discard command: text is shared with the source buffer."
   :lighter " Card" :keymap excali-board-edit-mode-map)
 
@@ -354,8 +359,14 @@ Limit its outer size to 720 by 480 pixels, leaving a margin on small frames."
       editor)))
 
 (defun excali-board-edit ()
-  "Edit the selected card in a fixed popup, independent of pan and zoom."
+  "Edit the selected provider object or open the original board editor."
   (interactive)
+  (if-let* ((ref (excali-board--object (excali-board--selected-card))))
+      (excali-board--object-call ref :edit)
+    (excali-board--edit-popup)))
+
+(defun excali-board--edit-popup ()
+  "Edit an Org or local card in a fixed popup, independent of pan and zoom."
   (excali-board--require-board)
   (let* ((card (excali-board--selected-card))
          (id (excali--get card 'id))
@@ -416,6 +427,8 @@ Limit its outer size to 720 by 480 pixels, leaving a margin on small frames."
 (defun excali-board-replace-source (file)
   "Replace the selected card's heading from FILE, retaining layout and edges."
   (interactive (list (read-file-name "New Org source: " nil nil t)))
+  (when (excali-board--object (excali-board--selected-card))
+    (user-error "Not an Org reference"))
   (when (excali-board-note-p (excali-board--selected-card))
     (user-error "Convert this note with excali-board-note-to-heading first"))
   (let* ((card (excali-board--selected-card))
@@ -474,7 +487,8 @@ Limit its outer size to 720 by 480 pixels, leaving a margin on small frames."
 
 (defun excali-board-connect (label)
   "Connect two selected shapes with a bound arrow and optional LABEL.
-Direction follows selection order.  Org source links are not modified."
+Direction follows the selection's stacking order, not click order.
+Org source links are not modified."
   (interactive "sRelationship label (optional): ")
   (excali-board--require-board)
   (let ((nodes (seq-remove #'excali--bound-text-p excali--selection)))

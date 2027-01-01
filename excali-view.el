@@ -369,14 +369,15 @@ clicks do in Emacs."
       (select-window window))
     (excali--use-view window)))
 
-(defun excali--sync-views ()
-  "After a command, redraw the other windows' views if the scene changed."
+(defun excali--sync-views (&optional force)
+  "Redraw the other windows when the scene changed.
+Use FORCE when transient preview data changed without a scene edit."
   (when (excali--other-views)
     (let ((stamp (excali--scene-stamp)))
       (setq excali--view-stamp stamp)
       (dolist (window (excali--other-views))
         (when (and (window-live-p window)
-                   (not (equal stamp (excali--view-value window 'excali--view-stamp))))
+                   (or force (not (equal stamp (excali--view-value window 'excali--view-stamp)))))
           (excali--with-view window
             (excali--render)
             (setq excali--view-stamp stamp)))))))

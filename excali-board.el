@@ -4,12 +4,14 @@
 ;;; Commentary:
 ;; An optional derived mode, using ordinary .excalidraw scenes with a
 ;; versioned excaliBoard document marker and customData.excaliOrg references.
-;; Org owns content.  Rich subtree blocks are rendered inside fixed cards.
+;; Org owns heading content.  Additional providers attach to one board at
+;; a time.  Only their references, never their previews, enter the scene.
 ;; No advice or global drawing key changes are used.
 ;;; Code:
 (require 'excali)
 (require 'org-id)
 (require 'excali-board-content)
+(require 'excali-board-object)
 (require 'excali-board-ui)
 (require 'excali-board-note)
 (require 'excali-board-vault)
@@ -22,7 +24,7 @@
 (defvar excali-board--native-cache)
 
 (defgroup excali-board nil
-  "Org reference boards on the excali canvas."
+  "Reference boards on the excali canvas."
   :group 'excali)
 
 (defcustom excali-board-sync-delay 0.35
@@ -113,6 +115,11 @@ Never silently fall back to a different heading."
           (user-error "Org heading ID not found: %s" (alist-get 'id reference)))
         (copy-marker pos)))))
 
+(defun excali-board--card-p (element)
+  "Return non-nil for an Org, independent or provider card ELEMENT."
+  (and element (or (excali-board--reference element) (excali-board-note-p element)
+                   (excali-board--object element))))
+
 (defun excali-board--selected-card ()
   "Return the single selected referenced card, accepting its bound label."
   (unless (derived-mode-p 'excali-board-mode) (user-error "Not an excali canvas"))
@@ -121,15 +128,14 @@ Never silently fall back to a different heading."
                       (mapcar (lambda (e)
                                 (let ((card (if (equal (excali--get e 'type) "text")
                                                 (excali--container-of e) e)))
-                                  (and card (or (excali-board--reference card) (excali-board-note-p card)) card)))
+                                  (and (excali-board--card-p card) card)))
                               excali--selection)))))
-    (unless (= (length cards) 1) (user-error "Select one Org card"))
+    (unless (= (length cards) 1) (user-error "Select one board card"))
     (car cards)))
 
 (defun excali-board--insert (reference content &optional note)
   "Insert a card with REFERENCE and CONTENT; NOTE means independent text."
-  (let* ((x (+ 60.0 (* 420 (length (seq-filter (lambda (e) (or (excali-board--reference e) (excali-board-note-p e)))
-                                               excali--elements)))))
+  (let* ((x (+ 60.0 (* 420 (seq-count #'excali-board--card-p excali--elements))))
          (card (excali--make-element
                 "rectangle" x 60.0 '(width . 360.0) '(height . 220.0)
                 '(backgroundColor . "#ffffff") '(fillStyle . "solid")
@@ -148,8 +154,14 @@ Never silently fall back to a different heading."
     card))
 
 (defun excali-board-visit ()
-  "Visit the selected card's Org heading in another window."
+  "Visit the source of the selected reference card."
   (interactive)
+  (if-let* ((ref (excali-board--object (excali-board--selected-card))))
+      (excali-board--object-call ref :visit)
+    (excali-board--visit-heading)))
+
+(defun excali-board--visit-heading ()
+  "Visit the selected Org heading in another window."
   (when (excali-board-note-p (excali-board--selected-card))
     (user-error "Independent note: use excali-board-note-to-heading to create a source"))
   (let ((marker (excali-board--resolve
@@ -201,6 +213,23 @@ Never silently fall back to a different heading."
   (seq-filter (lambda (buffer)
                 (with-current-buffer buffer (derived-mode-p 'excali-board-mode)))
               (buffer-list)))
+
+(defun excali-board-target ()
+  "Choose a live board, an existing file, or a new unsaved board."
+  (let* ((boards (mapcar (lambda (b) (cons (buffer-name b) b))
+                         (excali-board--boards)))
+         (choices (append '(("[Scratch board]" . new) ("[Open board...]" . open))
+                          boards))
+         (target (completing-read "Board: " choices nil t nil nil
+                                  (or (caar boards) "[Scratch board]"))))
+    (pcase (cdr (assoc target choices))
+      ('new
+       (let ((doc (excali--empty-doc)))
+         (setf (alist-get 'excaliBoard doc) '((version . 1)))
+         (excali--open doc nil "*Scratch board*")))
+      ('open (excali-board-open (read-file-name "Board: " nil nil t)))
+      ((and board (guard (buffer-live-p board))) board)
+      (_ (user-error "Board no longer available")))))
 
 (defun excali-board--read-target ()
   "Choose an existing board buffer, a saved board, or a new board."
@@ -300,8 +329,14 @@ Outline paths and line numbers disambiguate duplicate heading names."
       (set-marker marker nil))))
 
 (defun excali-board-refresh ()
-  "Refresh the selected Org card, or all cards when none is selected."
+  "Refresh the selected card, or all cards when none is selected."
   (interactive)
+  (if-let* ((ref (car (excali-board-object-selection))))
+      (excali-board-refresh-objects (alist-get 'provider ref))
+    (excali-board--refresh-legacy)))
+
+(defun excali-board--refresh-legacy ()
+  "Refresh a local or Org card, media, or the entire board."
   (excali-board--require-board)
   (if (or (null excali--selection)
           (excali-board-media-data (excali--single-selection)))
@@ -322,9 +357,10 @@ Outline paths and line numbers disambiguate duplicate heading names."
       (message "Org card refreshed"))))
 
 (defun excali-board-refresh-all ()
-  "Refresh all live Org cards; keep cached content for unavailable sources."
+  "Refresh enabled providers and Org cards, keeping unavailable Org caches."
   (interactive)
   (excali-board--require-board)
+  (when excali-board--providers (excali-board-refresh-objects))
   (let (changed errors)
     (dolist (card excali--elements)
       (when (and (not (excali--get card 'isDeleted))
@@ -456,7 +492,7 @@ Outline paths and line numbers disambiguate duplicate heading names."
   (excali-board-refresh-all))
 
 (defun excali-board-double-click (event)
-  "At EVENT, open a file card, edit an Org card or extend a free arrow."
+  "At EVENT, open a card, visit its source or extend a free arrow."
   (interactive "e")
   (excali--select-event-view event)
   (let* ((point (excali--event-scene-xy event))
@@ -477,7 +513,7 @@ Outline paths and line numbers disambiguate duplicate heading names."
       (excali--select (list card))
       (excali--render)
       (excali-board-open-attachment))
-     ((and card (or (excali-board--reference card) (excali-board-note-p card)))
+     ((excali-board--card-p card)
       (excali--await-release)
       (excali--select (list card))
       (excali-board-edit))
@@ -500,7 +536,7 @@ Outline paths and line numbers disambiguate duplicate heading names."
     map))
 
 (define-derived-mode excali-board-mode excali-mode "Excali-Board"
-  "Edit an Org board using the excali drawing editor.
+  "Edit a reference board using the excali drawing editor.
 Use \\[excali-board-new] or \\[excali-board-open] to enter this mode.
 Do not activate it directly on a live drawing: mode initialization resets
 buffer-local scene state.  To copy a drawing, use \\[excali-board-from-scene].
