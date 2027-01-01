@@ -25,6 +25,7 @@
 (declare-function excali-native-write-png "excali-module")
 (declare-function excali-native-fb-create "excali-module")
 (declare-function excali-native-fb-render "excali-module")
+(declare-function excali-native-canvas-p "excali-module")
 (declare-function excali-native-fb-present-canvas "excali-module")
 (declare-function excali-native-fb-present-tiles "excali-module")
 (declare-function excali-native-fb-write-png "excali-module")
@@ -40,7 +41,7 @@
   "DRAGGING_THRESHOLD, scene units: presses moving less count as clicks.")
 
 (defgroup excali nil
-  "Excalidraw scenes on Emacs Canvas."
+  "Excalidraw scenes in Emacs."
   :group 'multimedia)
 
 (defcustom excali-pixel-scale nil

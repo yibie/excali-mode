@@ -34,6 +34,7 @@
 
 (ert-deftest excali-test-render-writes-pixels ()
   "Rendering the sample changes pixels away from the white background."
+  (skip-unless (excali--canvas-p))
   (with-temp-buffer
     (setq excali--native-cache (make-hash-table :test #'eq)
           excali--elements (append (alist-get 'elements
@@ -68,6 +69,7 @@
 
 (ert-deftest excali-test-tiles-refresh-only-changes ()
   "Only tiles whose pixels changed are reported dirty."
+  (skip-unless (excali--canvas-p))
   (with-temp-buffer
     (setq excali--native-cache (make-hash-table :test #'eq))
     (let* ((rect (excali--make-element "rectangle" 10 10
@@ -524,10 +526,40 @@ Temporary buffers skip `kill-buffer-hook', so cancel the preview here."
     (cl-letf (((symbol-function 'excali--layer-frame-p) #'always))
       (should (eq (excali--resolve-backend)
                   (if (fboundp 'excali-native-layer-create) 'layer 'tiles)))))
-  (cl-letf (((symbol-function 'excali--layer-frame-p) #'always))
+  (cl-letf (((symbol-function 'excali--layer-frame-p) #'always)
+            ((symbol-function 'excali--canvas-p) #'always))
     (dolist (choice '(canvas tiles))
       (let ((excali-backend choice))
         (should (eq (excali--resolve-backend) choice))))))
+
+(ert-deftest excali-test-backend-without-canvas-images ()
+  "Without Canvas images macOS frames use `layer'; others cannot open."
+  (skip-unless (fboundp 'excali-native-layer-create))
+  (cl-letf (((symbol-function 'excali--canvas-p) #'ignore)
+            ((symbol-function 'display-graphic-p) #'always)
+            ((symbol-function 'excali--sync-canvas) #'ignore))
+    (should (equal (excali--backends) '(layer)))
+    (cl-letf (((symbol-function 'excali--layer-frame-p) #'always))
+      (dolist (excali-backend '(auto canvas tiles layer))
+        (should (eq (excali--resolve-backend) 'layer)))
+      (let ((buffer (excali--open (excali--empty-doc) nil " *excali-layer*")))
+        (unwind-protect
+            (should (eq (buffer-local-value 'excali--backend buffer) 'layer))
+          (kill-buffer buffer))))
+    (should-error (excali--open (excali--empty-doc) nil " *excali-none*"))
+    (should-not (get-buffer " *excali-none*"))))
+
+(ert-deftest excali-test-layer-pointer-surface ()
+  "The image under the layer needs no Canvas support and fills the window."
+  (with-temp-buffer
+    (setq excali--backend 'layer)
+    (excali--make-surfaces 640 480)
+    (let ((spec (cdr excali--canvas)))
+      (should (eq (plist-get spec :type) 'png))
+      (should (equal (list (plist-get spec :width) (plist-get spec :height))
+                     '(640 480)))
+      ;; `excali--update-pointer' changes the map in place.
+      (should (eq (car spec) :map)))))
 
 ;; End-to-end mouse gestures with synthesized events
 
