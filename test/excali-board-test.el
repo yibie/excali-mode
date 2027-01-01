@@ -68,7 +68,7 @@
       (setf (alist-get 'elements doc) (vconcat excali--elements))
       (unwind-protect
           (cl-letf (((symbol-function 'display-graphic-p) #'always)
-                    ((symbol-function 'image-type-available-p) #'always)
+                    ((symbol-function 'excali--canvas-p) #'always)
                     ((symbol-function 'excali--sync-canvas) #'ignore))
             (setq opened (excali--open doc nil " *opened-board*"))
             (with-current-buffer opened
@@ -320,7 +320,7 @@
     (let ((left (selected-window)) (excali-board-vaults (list (cons "Default" dir))) first second third)
       (unwind-protect
           (cl-letf (((symbol-function 'display-graphic-p) #'always)
-                    ((symbol-function 'image-type-available-p) #'always)
+                    ((symbol-function 'excali--canvas-p) #'always)
                     ((symbol-function 'excali--sync-canvas) #'ignore))
             (setq first (excali-board-new (expand-file-name "one.excalidraw" dir)))
             (should (file-exists-p (expand-file-name "one.excalidraw" dir)))
@@ -396,7 +396,7 @@
       (let ((left (selected-window)))
         (unwind-protect
             (cl-letf (((symbol-function 'display-graphic-p) #'always)
-                      ((symbol-function 'image-type-available-p) #'always)
+                      ((symbol-function 'excali--canvas-p) #'always)
                       ((symbol-function 'excali--sync-canvas) #'ignore))
               (setq opened (excali-board-open path))
               (should (= 2 (length (window-list))))

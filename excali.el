@@ -4,7 +4,7 @@
 
 ;; Author: yibie <yibie@outlook.com>
 ;; Version: 0.3.0
-;; Package-Requires: ((emacs "32.0"))
+;; Package-Requires: ((emacs "31.1"))
 ;; Keywords: multimedia, tools
 ;; URL: https://github.com/yibie/excali-mode
 
@@ -24,8 +24,11 @@
 ;;; Commentary:
 
 ;; Excalidraw for Emacs: read and write .excalidraw files, render them
-;; through a Cairo/Pango module into a Canvas image, and support basic
-;; drawing, selection, panning and zooming.
+;; through a Cairo/Pango module, and support basic drawing, selection,
+;; panning and zooming.
+;;
+;; Showing them needs Canvas images (Emacs 32), except on macOS, where a
+;; CoreAnimation layer does it on Emacs 31 as well.
 ;;
 ;; Entry points: `excali-open', `excali-new'.
 
@@ -235,7 +238,7 @@ or deselect."
                 (vector area))))
 
 (define-derived-mode excali-mode special-mode "Excali"
-  "Major mode for editing Excalidraw scenes on a Canvas image."
+  "Major mode for editing Excalidraw scenes."
   (setq-local cursor-type nil
               ;; Report plain mouse motion so the pointer can follow the
               ;; scene; see `excali-mouse-move'.
@@ -290,8 +293,9 @@ Derived modes can install buffer-local handlers here.")
   "Show DOC saved to FILE in a buffer called NAME.
 DOC is a parsed .excalidraw file; it is restored (migrated and repaired,
 see `excali--restore-doc') before anything else sees it."
-  (unless (and (display-graphic-p) (image-type-available-p 'canvas))
-    (error "excali needs a graphical Emacs with Canvas images"))
+  (unless (and (display-graphic-p)
+               (or (excali--canvas-p) (eq (excali--resolve-backend) 'layer)))
+    (error "Excali needs a graphical Emacs 32 with Canvas images, or Emacs 31 on macOS"))
   (let* ((doc (excali--restore-doc doc))
          (mode (excali--document-mode doc))
          (buffer (generate-new-buffer name)))

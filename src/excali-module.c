@@ -58,6 +58,20 @@ enum {
 	SLOT_MEDIA_EXTRAS = SLOT_COUNT, /* See `excali--native-media-extras'.  */
 };
 
+/* Return the pixels of CANVAS, or NULL if this Emacs has no canvas images.
+   EXCALI_HAVE_CANVAS says that emacs-module.h declares canvas_data: Emacs
+   32 and patched older versions do.  */
+static uint32_t *canvas_pixels(emacs_env *env, emacs_value canvas)
+{
+#ifdef EXCALI_HAVE_CANVAS
+	return env->canvas_data(env, canvas);
+#else
+	(void)env;
+	(void)canvas;
+	return NULL;
+#endif
+}
+
 static emacs_value Qnil, Qt, Qinteger, Qfloat, Qstring, Qvector, Quser_ptr;
 
 static bool type_is(emacs_env *env, emacs_value value, emacs_value type)
@@ -534,7 +548,7 @@ static emacs_value Fexcali_native_render(emacs_env *env, ptrdiff_t nargs,
 	if (env->non_local_exit_check(env) != emacs_funcall_exit_return ||
 	    view.width <= 0 || view.height <= 0)
 		return Qnil;
-	uint32_t *pixels = env->canvas_data(env, args[0]);
+	uint32_t *pixels = canvas_pixels(env, args[0]);
 	if (!pixels ||
 	    env->non_local_exit_check(env) != emacs_funcall_exit_return)
 		return Qnil;
@@ -656,6 +670,21 @@ static emacs_value Fexcali_native_fb_scroll(emacs_env *env, ptrdiff_t nargs,
 	return Qt;
 }
 
+/* (excali-native-canvas-p) */
+static emacs_value Fexcali_native_canvas_p(emacs_env *env, ptrdiff_t nargs,
+                                          emacs_value *args, void *data)
+{
+	(void)env;
+	(void)nargs;
+	(void)args;
+	(void)data;
+#ifdef EXCALI_HAVE_CANVAS
+	return Qt;
+#else
+	return Qnil;
+#endif
+}
+
 /* (excali-native-fb-present-canvas FB CANVAS)
    Copy the whole framebuffer into a canvas of the same size.  */
 static emacs_value Fexcali_native_fb_present_canvas(emacs_env *env,
@@ -666,7 +695,7 @@ static emacs_value Fexcali_native_fb_present_canvas(emacs_env *env,
 	(void)nargs;
 	(void)data;
 	Framebuffer *fb = get_framebuffer(env, args[0]);
-	uint32_t *pixels = fb ? env->canvas_data(env, args[1]) : NULL;
+	uint32_t *pixels = fb ? canvas_pixels(env, args[1]) : NULL;
 	if (!pixels)
 		return Qnil;
 	memcpy(pixels, fb->pixels, (size_t)fb->width * fb->height * 4);
@@ -698,7 +727,7 @@ static emacs_value Fexcali_native_fb_present_tiles(emacs_env *env,
 		int h = (int)env->extract_integer(env, env->vec_get(env, tile, 4));
 		if (x < 0 || y < 0 || x + w > fb->width || y + h > fb->height)
 			continue;
-		uint32_t *dst = env->canvas_data(env, env->vec_get(env, tile, 0));
+		uint32_t *dst = canvas_pixels(env, env->vec_get(env, tile, 0));
 		if (!dst)
 			continue;
 		bool changed = false;
@@ -1224,7 +1253,7 @@ static emacs_value Fexcali_native_write_png(emacs_env *env, ptrdiff_t nargs,
 	int width = (int)env->extract_integer(env, args[1]);
 	int height = (int)env->extract_integer(env, args[2]);
 	char *path = get_string(env, args[3]);
-	uint32_t *pixels = env->canvas_data(env, args[0]);
+	uint32_t *pixels = canvas_pixels(env, args[0]);
 	bool ok = path && pixels && width > 0 && height > 0 &&
 	          excali_write_png(pixels, width, height, path);
 	free(path);
@@ -1658,6 +1687,8 @@ int emacs_module_init(struct emacs_runtime *runtime)
 	     "Shift FB's pixels by DX, DY device pixels.\n\n"
 	     "Pixels shifted in keep stale contents and must be repainted.\n\n"
 	     "(fn FB DX DY)");
+	bind(env, "excali-native-canvas-p", Fexcali_native_canvas_p, 0,
+	     "Return t if this module was built for an Emacs with canvas images.");
 	bind(env, "excali-native-fb-present-canvas",
 	     Fexcali_native_fb_present_canvas, 2,
 	     "Copy FB into CANVAS of the same size.\n\n(fn FB CANVAS)");

@@ -12,6 +12,8 @@
 (require 'excali-core)
 (require 'excali-view)
 
+(declare-function canvas-refresh "image.c" (image &optional reload-data))
+
 (defun excali--stress-elements (count)
   "Return COUNT random elements for benchmarking."
   (cl-loop for i below count
@@ -123,9 +125,7 @@ non-nil (as it is interactively), and are returned as a list.  Showing it
 from a script would split the window and change the measured canvas."
   (interactive (list nil t))
   (let* ((frames (or frames 60))
-         (backends (if (fboundp 'excali-native-layer-create)
-                       '(canvas tiles layer)
-                     '(canvas tiles)))
+         (backends (excali--backends))
          (original excali--backend)
          (elements excali--elements)
          (results nil))

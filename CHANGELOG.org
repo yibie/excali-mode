@@ -7,6 +7,9 @@
 - =?= opens a keyboard shortcuts panel (=excali-help=) that groups the
   canvas's keys, as upstream's shortcuts dialog does.  Each key in it also
   runs its command; =?= again shows =describe-mode=, the full list.
+- On macOS excali-mode runs on Emacs 31.1 too.  The =layer= backend, the
+  default there, no longer needs Canvas images, and the module builds
+  without them.  Other systems still need Emacs 32.
 
 ** Fixed
 

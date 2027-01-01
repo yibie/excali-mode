@@ -15,6 +15,8 @@
 (require 'excali-text)
 (require 'excali-image)
 
+;; Only Emacs with Canvas images has this; see `excali--canvas-p'.
+(declare-function canvas-refresh "image.c" (image &optional reload-data))
 (declare-function excali--update-pointer "excali-cursor")
 (defvar excali--pointer-surfaces)
 (declare-function excali--sync-cursor-view "excali-cursor")
@@ -166,9 +168,16 @@ every frame, as plain vectors."
 window into Canvas tiles and refreshes only those whose pixels changed.
 `layer' (macOS only) shows frames in a CoreAnimation overlay above the
 Emacs view, bypassing `canvas-refresh' entirely.  `auto' uses `layer'
-on graphical macOS frames when the module provides it, else `tiles'."
+on graphical macOS frames when the module provides it, else `tiles'.
+
+`canvas' and `tiles' need an Emacs with Canvas images, that is Emacs 32;
+without them macOS frames use `layer' whatever this option says."
   :type '(choice (const auto) (const canvas) (const tiles) (const layer))
   :group 'excali)
+
+(defun excali--canvas-p ()
+  "Return non-nil if both Emacs and the module support Canvas images."
+  (and (image-type-available-p 'canvas) (excali-native-canvas-p)))
 
 (defun excali--layer-frame-p (frame)
   "Return non-nil if FRAME is a graphical macOS frame."
@@ -177,14 +186,21 @@ on graphical macOS frames when the module provides it, else `tiles'."
 (defun excali--resolve-backend (&optional frame)
   "Return the backend a new buffer on FRAME should use.
 FRAME defaults to the selected frame.  Resolve `auto' in
-`excali-backend', and fall back to `tiles' where `layer' is unavailable."
-  (let ((layer (fboundp 'excali-native-layer-create)))
+`excali-backend', fall back to `tiles' where `layer' is unavailable, and
+to `layer' on macOS frames without Canvas images."
+  (let* ((layer (fboundp 'excali-native-layer-create))
+         (native (and layer (excali--layer-frame-p (or frame (selected-frame))))))
     (pcase excali-backend
-      ('auto (if (and layer (excali--layer-frame-p (or frame (selected-frame))))
-                 'layer
-               'tiles))
       ('layer (if layer 'layer 'tiles))
+      ((guard (and native (or (eq excali-backend 'auto) (not (excali--canvas-p)))))
+       'layer)
+      ('auto 'tiles)
       (backend backend))))
+
+(defun excali--backends ()
+  "Return the backends this Emacs and module support."
+  (append (and (excali--canvas-p) '(canvas tiles))
+          (and (fboundp 'excali-native-layer-create) '(layer))))
 
 (defcustom excali-tile-size 256
   "Maximum tile edge in logical pixels for the `tiles' backend."
@@ -723,6 +739,12 @@ separated by newlines."
       (insert " ")
       (goto-char (point-min)))))
 
+(defconst excali--clear-pixel
+  (base64-decode-string
+   (concat "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAA"
+           "C0lEQVR42mNgAAIAAAUAAen63NgAAAAASUVORK5CYII="))
+  "A transparent PNG image of one pixel.")
+
 (defun excali--make-surfaces (width height)
   "Make the view's display surfaces for WIDTH by HEIGHT logical pixels.
 Return the string that shows them in the window."
@@ -733,11 +755,12 @@ Return the string that shows them in the window."
      (propertize " " 'display excali--canvas))
     ('tiles (excali--make-tiles width height))
     ('layer
-     ;; The layer shows the pixels; underneath, a 1x1 canvas stretched
+     ;; The layer shows the pixels; underneath, a clear pixel stretched
      ;; over the window takes mouse events and carries the pointer map.
+     ;; It is no Canvas image, so that this backend works without them.
      (setq excali--canvas
-           (list 'image :map nil :type 'canvas :id (gensym "excali-pointer-")
-                 :data-width 1 :data-height 1 :width width :height height
+           (list 'image :map nil :type 'png :id (gensym "excali-pointer-")
+                 :data excali--clear-pixel :width width :height height
                  :scale 1 :ascent 'center))
      (propertize " " 'display excali--canvas))))
 
@@ -826,9 +849,7 @@ FRAME by its edges on macOS after one step."
 (defun excali-cycle-backend ()
   "Switch to the next presentation backend."
   (interactive)
-  (let* ((backends (if (fboundp 'excali-native-layer-create)
-                       '(canvas tiles layer)
-                     '(canvas tiles)))
+  (let* ((backends (excali--backends))
          (next (or (cadr (memq excali--backend backends)) (car backends))))
     (excali--use-backend next)
     (message "Backend: %s" next)))

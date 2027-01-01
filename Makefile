@@ -20,7 +20,7 @@ MODULE_SUFFIX := $(if $(filter windows,$(PLATFORM)),.dll,$(if $(filter macos,$(P
 endif
 MODULE := excali-module$(MODULE_SUFFIX)
 
-# emacs-module.h of the Emacs being built against (it must have canvas_data):
+# emacs-module.h of the Emacs being built against:
 # installed next to bin/, or beside src/emacs in an uninstalled build tree.
 EMACS_MODULE_INCLUDE ?= $(patsubst %/,%,$(dir $(firstword $(wildcard \
 	$(dir $(EMACS_BIN))../include/emacs-module.h \
@@ -29,6 +29,12 @@ EMACS_MODULE_INCLUDE ?= $(patsubst %/,%,$(dir $(firstword $(wildcard \
 	/usr/include/emacs-module.h))))
 ifeq ($(EMACS_MODULE_INCLUDE),)
 $(error emacs-module.h not found; set EMACS_MODULE_INCLUDE=/path/to/include)
+endif
+
+# Canvas images (Emacs 32, or older with the canvas patch).  Without them
+# only the macOS `layer' backend can show a drawing.
+ifneq ($(shell grep -l canvas_data "$(EMACS_MODULE_INCLUDE)/emacs-module.h" 2>/dev/null),)
+CPPFLAGS += -DEXCALI_HAVE_CANVAS
 endif
 
 SOURCES := src/excali-board.c src/excali-module.c src/excali-render.c src/excali-text.c src/excali-overlay.c \

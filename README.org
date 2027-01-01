@@ -7,7 +7,8 @@ excali-mode opens, edits and saves [[https://excalidraw.com][Excalidraw]] drawin
 the drawing looks the same: rough.js strokes and hachure fills, the
 hand-drawn fonts, and arrows that stay attached to shapes.  Elisp holds
 the scene and every editing command; a small C module draws it with
-Cairo and Pango straight into the pixel buffer of Emacs 32's new
+Cairo and Pango.  On macOS a CoreAnimation layer shows the result;
+elsewhere it goes straight into the pixel buffer of Emacs 32's new
 =canvas= image type.
 
 Two things are built on top of the drawing: *Org boards*, a whiteboard
@@ -16,9 +17,9 @@ of Obsidian Canvas, for Org), and *Excali DSL*, diagrams written as text,
 also as Org Babel blocks.
 
 It is an unofficial port, not affiliated with the Excalidraw project.
-There is no browser or webview in it.  It needs Emacs 32 (master) — the
-first Emacs with the canvas API — and a C compiler to build the module;
-see Requirements below.
+There is no browser or webview in it.  It needs Emacs 31 on macOS and
+Emacs 32 (master), the first with the canvas API, on other systems, and a
+C compiler to build the module; see Requirements below.
 
 * Org boards (0.3.0)
 
@@ -74,9 +75,12 @@ The video is also included at [[file:demo/excali-v0.2.0.mp4][demo/excali-v0.2.0.
 
 * Requirements
 
-- Emacs 32 (master) built with module support and the =canvas= image
-  type.  To check, evaluate this in a graphical Emacs (=M-:=); it should
-  return =t=:
+- On macOS: a graphical Emacs 31.1 or later with module support.  The
+  CoreAnimation layer shows drawings there, so the =canvas= image type is
+  not needed.  Drawing is as fast on Emacs 31 as on Emacs 32.
+- On other systems: Emacs 32 (master) built with module support and the
+  =canvas= image type.  To check, evaluate this in a graphical Emacs
+  (=M-:=); it should return =t=:
 
   #+begin_src emacs-lisp
   (and (fboundp 'module-load)
@@ -92,7 +96,8 @@ The video is also included at [[file:demo/excali-v0.2.0.mp4][demo/excali-v0.2.0.
 What has been run: excali-mode is developed and used on macOS (Apple
 silicon) with Homebrew's =emacs-plus@32=; the build last tested against
 is from 2026-09-10.  That is a tested configuration, not a minimum
-version.  On Linux and Windows the sources compile, but the author has
+version.  The test suite, drawing, resizing and split windows were also
+checked with the Emacs 31.1 app from emacsformacosx.com.  On Linux and Windows the sources compile, but the author has
 not run them there.  One user reported 0.1.1 working with an =.so= build
 on Emacs 31 plus the canvas patch (see With elpaca).
 
@@ -120,14 +125,14 @@ where it can.
 ** Local clone: example configuration
 
 Replace =/path/to/excali-mode= with your clone directory. This configuration
-checks for Canvas support and the built module, keeps the drawing commands
+checks for a supported display and the built module, keeps the drawing commands
 lazy-loaded, and registers the DSL extension before the package is loaded:
 
 #+begin_src emacs-lisp
 (let ((excali-directory (expand-file-name "/path/to/excali-mode")))
-  (when (and (>= emacs-major-version 32)
-             (fboundp 'canvas-refresh)
-             (image-type-available-p 'canvas)
+  (when (and (or (eq system-type 'darwin)
+                 (image-type-available-p 'canvas))
+             (>= emacs-major-version 31)
              (file-exists-p
               (expand-file-name (concat "excali-module" module-file-suffix)
                                 excali-directory)))
@@ -242,7 +247,7 @@ compiled module into the build directory:
 (use-package excali
   :straight (excali :type git :host github :repo "yibie/excali-mode"
                     :post-build (use-excali-build))
-  :if (>= emacs-major-version 32)
+  :if (>= emacs-major-version (if (eq system-type 'darwin) 31 32))
   :commands (excali-open excali-new)
   :mode ("\\.excalidsl\\'" . excali-dsl-mode))
 #+end_src
@@ -267,15 +272,17 @@ make bench      # benchmarks backends in a clean GUI Emacs, writes bench.txt
 
 ** Platforms
 
-All platforms need an Emacs 32 (master) built with module support —
-its =emacs-module.h= must have =canvas_data= — plus GNU make,
-pkg-config, a C11 compiler, cairo, pangocairo and zlib.  librsvg,
+macOS needs Emacs 31.1 or later with module support; the other platforms
+need an Emacs 32 (master) whose =emacs-module.h= has =canvas_data=.  All
+need GNU make, pkg-config, a C11 compiler, cairo, pangocairo and zlib.  librsvg,
 gdk-pixbuf and libwebp (SVG, GIF/JPEG and WebP images) and fontconfig
 (the fonts in =fonts/= on Linux) are used when pkg-config finds them;
 =EXCALI_WITH_RSVG=no= etc. leave one out.  Set =EMACS=/path/to/emacs= to
 build against a particular Emacs; the header is looked up next to it
 (=../include/= when installed, or =src/= in a build tree), else set
-=EMACS_MODULE_INCLUDE=.
+=EMACS_MODULE_INCLUDE=.  Build the module with the Emacs that will load
+it: one built for Emacs 32 does not load in Emacs 31, and one built for
+Emacs 31 has only the =layer= backend.  Run =make clean= when switching.
 
 - macOS (Homebrew): =brew install pkg-config cairo pango librsvg
   gdk-pixbuf webp=.  Adds the CoreAnimation =layer= backend and
@@ -942,7 +949,8 @@ chooses how that reaches the screen:
   framebuffer via IOSurface, bypassing =canvas-refresh=.  Mouse events
   still go to Emacs.
 - =auto= (default) — =layer= on graphical macOS frames when the module
-  was built with it, =tiles= everywhere else.  An explicit choice wins.
+  was built with it, =tiles= everywhere else.  An explicit choice wins,
+  except that Emacs without Canvas images (Emacs 31) can only use =layer=.
 
 Independently of the backend, rendering only repaints what changed:
 elements outside the view are culled, drags repaint the damaged
